@@ -100,3 +100,4 @@ h2{font-size:15px;font-weight:600;margin:22px 0 8px}
  #camera .find{grid-row:1/-1;grid-column:1}#camera .ctop,#camera .gps,#camera .nb,#camera .shut{grid-column:2}#camera .ctop{padding-left:6px}#camera .shut{align-items:center;padding:8px 16px}
  #viewer{display:grid;grid-template-columns:1fr 300px;grid-template-rows:auto 1fr auto}#viewer .stage{grid-row:1/-1;grid-column:1;grid-row-start:1}#viewer .top,#viewer .info,#viewer .acts{grid-column:2}#viewer .info{max-height:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.galrow{background:var(--tint);margin:8px 0;padding:10px 14px;border-radius:12px;font-weight:600}.galrow small{font-weight:400;color:inherit}

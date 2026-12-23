@@ -20,6 +20,8 @@ public class Harness {
           case "deletePhoto": st.deletePhoto(a.getString("id"),a.getString("folder"),a.getString("file")); break;
           case "missing": { JSONArray out=new JSONArray(); for(Object f:a.getJSONArray("files")){JSONArray g=(JSONArray)f; if(!st.photo(g.getString(1),g.getString(2)).exists())out.put(g.getString(0));} o=out; break; }
           case "zip": { String[] f=a.getJSONArray("files").toList().toArray(new String[0]); st.zip(new File(base,"out.zip"),a.getString("folder"),a.getString("folder"),f,a.getString("csv")); break; }
+          case "gallery": { File g=new File(base,"Pictures/"+a.getString("folder")); g.mkdirs(); File t=Store.free(g,a.getString("file").replace(".jpg",""),".jpg"); Files.copy(st.photo(a.getString("folder"),a.getString("file")).toPath(),t.toPath()); if(s(a,"old")!=null)new File(s(a,"old")).delete(); o=t.getPath(); break; }
+          case "ungallery": new File(a.getString("uri")).delete(); break;
           case "perm": o=new JSONObject("{camera:true,location:true,precise:true,storage:true}"); break;
           case "geocode": o="Quốc lộ 14, Xã Ia Chim, Tỉnh Quảng Ngãi"; break; } }
         catch(Exception e){ err=String.valueOf(e.getMessage()); }

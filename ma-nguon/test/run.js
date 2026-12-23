@@ -26,6 +26,9 @@ let srv;
   await pg.evaluate(() => { S.gps = { state: 'wait' }; S.addr = null; D.note = 'Tủ điện hạ thế'; camText(); if (!api.native) {} }); await tap('[data-a=snap]'); await pg.waitForFunction(() => D.photos.length === 3);
   await pg.evaluate(() => __event('gps', { state: 'ok', lat: 14.35, lon: 108.1, acc: 8, alt: 500, age: 0 })); await pg.waitForFunction(() => D.photos[2].lat != null && D.photos[2].addr && waiting === 0, null, { timeout: 15000 }); assert(true, 'bổ sung GPS sau khi chụp');
   await pg.evaluate(() => { D.note = ''; }); await tap('[data-a=camclose]'); await wait(400); await shot('3-du-an');
+  const files = () => cp.execSync(`find ${T}/Pictures -name '*.jpg' | wc -l`).toString().trim();
+  if (mode === 'android') assert(files() === '3', 'tự chép 3 ảnh vào thư viện, không trùng sau khi điền GPS');
+  else { await tap('[data-a=gal]'); await wait(1200); assert(await pg.evaluate(() => D.photos.every(p => p.g === 1)) && await pg.locator('.galrow').count() === 0, 'lưu ảnh mới vào thư viện một lần'); }
   await tap('.ph'); await wait(700); await shot('4-xem-anh');
   await tap('[data-a=vnote]'); await pg.fill('#sheet textarea', 'Tủ điện hạ thế, aptomat 400A cần siết lại đầu cốt pha B'); await tap('[data-y]'); await pg.waitForFunction(() => waiting === 0 && !document.querySelector('#toast').textContent.includes('Đang')); await wait(700); await shot('5-sua-ghi-chu');
   assert(await count() === 3, 'sửa không nhân đôi');
@@ -41,9 +44,9 @@ let srv;
   await tap('[data-a=pmenu]'); await tap('#sheet .row:has-text("Đổi tên")'); await pg.fill('#sheet input', 'Trạm 483/116: Kon Tum'); await tap('[data-y]'); await wait(600);
   assert(await pg.evaluate(async () => (await api.call('missing', { files: D.photos.map(p => [p.id, F(p).folder, p.file]) })).length === 0), 'đổi tên thư mục, ảnh còn đủ');
   await pg.reload(); await wait(1000); assert(await count() === 3, 'mở lại vẫn đủ ảnh'); await tap('[data-a=settings]'); await wait(600); await shot('11-cai-dat'); await tap('[data-a=home]');
-  await tap('.proj [data-a=open] >> nth=0'); await tap('.ph'); await tap('[data-a=vdel]'); await wait(200); await tap('[data-y]'); await wait(800); assert(await count() === 2, 'xóa ảnh');
+  await tap('.proj [data-a=open] >> nth=0'); await tap('.ph'); await tap('[data-a=vdel]'); await wait(200); await tap('[data-y]'); await wait(800); assert(await count() === 2, 'xóa ảnh'); if (mode === 'android') assert(files() === '2', 'sửa, chuyển, xóa: thư viện khớp với app');
   // ảnh từ máy ảnh của điện thoại
-  if (mode === 'android') { await pg.evaluate(() => { if (S.vid) closeViewer(); __event('captured'); }); await idle(3); assert(true, 'nhận ảnh từ máy ảnh hệ thống'); console.log(cp.execSync(`cd ${T} && find Documents data goc -type f | sort`).toString()); }
+  if (mode === 'android') { await pg.evaluate(() => { if (S.vid) closeViewer(); __event('captured'); }); await idle(3); assert(true, 'nhận ảnh từ máy ảnh hệ thống'); console.log(cp.execSync(`cd ${T} && find Documents Pictures -type f | sort`).toString()); }
   await pg.evaluate(() => { while (__back()); }); await tap('[data-a=shoot]'); await wait(1200); await pg.setViewportSize({ width: 844, height: 390 }); await wait(500); await shot('12-ngang');
   await pg.evaluate(() => closeCamera()); await pg.setViewportSize({ width: 390, height: 844 }); await pg.emulateMedia({ colorScheme: 'dark' }); await wait(300); await shot('13-toi');
   if (mode === 'ios') { srv.close(); srv.closeAllConnections(); await pg.reload(); await wait(1200); assert(await pg.evaluate(() => D.photos.length === 2 && !!document.querySelector('.proj')), 'mở được khi mất mạng'); } else srv.kill();

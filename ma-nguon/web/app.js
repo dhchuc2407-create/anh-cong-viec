@@ -13,7 +13,7 @@ const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform 
 const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
 
 // ---------- dữ liệu ----------
-const D = { v: 1, projects: [], active: null, photos: [], notes: [], note: '', set: { corner: 'tr', text: 'm', time: true, gps: true, acc: false, addr: true, project: false, size: 2880 } };
+const D = { v: 1, projects: [], active: null, photos: [], notes: [], note: '', set: { corner: 'tr', text: 'm', time: true, gps: true, acc: false, addr: true, project: false, gallery: true, size: 2880 } };
 const S = { view: 'home', pid: null, q: '', sort: 'new', sel: null, list: [], at: 0, cam: false, gps: { state: 'wait' }, addr: null, missing: new Set(), env: {} };
 const proj = id => D.projects.find(p => p.id === id);
 const photosOf = id => D.photos.filter(p => p.p === id);
@@ -80,7 +80,7 @@ function render() {
   } else if (S.view === 'project') {
     const p = proj(S.pid), l = photosOf(S.pid), na = l.filter(x => x.lat != null && !x.addr).length;
     if (!S.sel) h = `<div class="bar back"><button class="ib" data-a="home" aria-label="Quay lại">${I('back')}</button><h1>${esc(p.name)}</h1><button class="ib" data-a="pmenu" aria-label="Tùy chọn dự án">${I('more')}</button></div>`;
-    if (l.length) h += (S.sel ? '' : `<div class="tools"><div class="seg"><button data-a="sort" data-v="new" class="${S.sort === 'new' ? 'on' : ''}">Theo ngày</button><button data-a="sort" data-v="near" class="${S.sort === 'near' ? 'on' : ''}">Gần tôi</button></div><button class="btn" data-a="select">Chọn</button></div>`) + (na && !S.sel ? `<button class="row sm" data-a="fill">${I('pin')}<span>${na} ảnh chưa có địa chỉ. Bấm để điền khi có mạng.</span></button>` : '') + grid(l);
+    if (l.length) h += galleryRow(l) + (S.sel ? '' : `<div class="tools"><div class="seg"><button data-a="sort" data-v="new" class="${S.sort === 'new' ? 'on' : ''}">Theo ngày</button><button data-a="sort" data-v="near" class="${S.sort === 'near' ? 'on' : ''}">Gần tôi</button></div><button class="btn" data-a="select">Chọn</button></div>`) + (na && !S.sel ? `<button class="row sm" data-a="fill">${I('pin')}<span>${na} ảnh chưa có địa chỉ. Bấm để điền khi có mạng.</span></button>` : '') + grid(l);
     else h += `<div class="empty">${I('camera')}<b>Chưa có ảnh nào</b><p>Bấm Chụp ảnh, ảnh sẽ vào thẳng dự án này.</p></div>`;
     m.innerHTML = h + (S.sel ? selBar() : shootBtn()); hydrate(m);
   } else if (S.view === 'settings') {
@@ -91,6 +91,7 @@ function render() {
       <h2>Vị trí khung chữ</h2>${seg('corner', [['tl', 'Trên trái'], ['tr', 'Trên phải'], ['bl', 'Dưới trái'], ['br', 'Dưới phải']])}
       <h2>Cỡ chữ trên ảnh</h2>${seg('text', [['s', 'Nhỏ'], ['m', 'Vừa'], ['l', 'Lớn']])}
       <h2>In lên ảnh</h2>${chk('time', 'Ngày giờ')}${chk('gps', 'Tọa độ GPS')}${chk('acc', 'Sai số GPS', 'Ví dụ ±5m')}${chk('addr', 'Địa chỉ', api.native ? 'Chỉ có khi máy có mạng' : 'Cần mạng. Tọa độ được gửi tới OpenStreetMap để tra địa chỉ.')}${chk('project', 'Tên dự án')}
+      <h2>Thư viện ảnh của máy</h2>${chk('gallery', 'Lưu thêm vào thư viện ảnh', api.native ? 'Mỗi dự án một album riêng. Tắt đi thì ảnh mới chỉ nằm trong app.' : 'iPhone bắt buộc bấm xác nhận, nên app gom ảnh mới lại để lưu một lần.')}
       <h2>Cỡ ảnh lưu</h2>${seg('size', [[1920, 'Nhẹ'], [2880, 'Vừa'], [4032, 'Lớn nhất']])}
       <h2>Ảnh nằm ở đâu</h2><p class="mute" style="margin:0">${api.native ? 'Bộ nhớ trong, thư mục Documents, AnhCongViec, mỗi dự án một thư mục. Mở được bằng app File của máy hoặc khi cắm cáp vào máy tính. Gỡ app thì ảnh vẫn còn, nhưng app cài lại sẽ không tự đọc được ảnh cũ. Khi có bản mới, cài đè lên, không gỡ bản cũ.' : 'Trong kho riêng của app, tách khỏi thư viện Ảnh. Xóa app khỏi màn hình chính là mất ảnh, nên hãy sao lưu từng dự án vào Tệp bằng "Gửi cả dự án".'}</p>
       ${api.native ? '' : '<p class="mute sm">Dữ liệu địa chỉ © người đóng góp OpenStreetMap</p>'}`;
@@ -102,7 +103,7 @@ function body() {
   if (q) { const l = find(q); b.innerHTML = l.length ? (S.sel ? '' : `<div class="tools"><span class="mute" style="flex:1">Tìm thấy ${l.length} ảnh</span><button class="btn" data-a="select">Chọn</button></div>`) + grid(l, true) : `<div class="empty">${I('search')}<b>Không tìm thấy ảnh nào</b><p>Thử từ khác, gõ không dấu cũng được.</p></div>`; }
   else {
     const last = p => photosOf(p.id).reduce((m, x) => Math.max(m, x.t), p.created);
-    b.innerHTML = notices() + (D.projects.length ? [...D.projects].sort((a, c) => last(c) - last(a)).map(p => {
+    b.innerHTML = notices() + galleryRow(D.photos) + (D.projects.length ? [...D.projects].sort((a, c) => last(c) - last(a)).map(p => {
       const l = photosOf(p.id).sort((a, c) => c.t - a.t), on = p.id === D.active;
       return `<article class="proj${on ? ' on' : ''}"><button style="display:block;width:100%;text-align:left" data-a="open" data-id="${p.id}">${l.length ? `<div class="strip">${[0, 1, 2, 3].map(i => `<span>${l[i] ? thumb(l[i]) : ''}</span>`).join('')}</div>` : ''}<div class="pi"><div><b>${esc(p.name)}</b><span class="mute sm num">${l.length ? `${l.length} ảnh, mới nhất ${Stamp.date(l[0].t)}` : 'Chưa có ảnh'}</span>${on ? '<br><span class="tag">Đang chụp vào đây</span>' : ''}</div></div></button></article>`;
     }).join('') : `<div class="empty">${I('folder')}<b>Tạo dự án đầu tiên</b><p>Mỗi dự án là một thư mục ảnh riêng, tách khỏi ảnh cá nhân.</p><button class="btn p" data-a="new">${I('plus')}Dự án mới</button></div>`);
@@ -169,7 +170,7 @@ function projectMenu() {
     { i: 'pen', t: 'Đổi tên dự án', f: guard(async () => { const n = await prompt2('Đổi tên dự án', p.name, 'Lưu'); if (!n || n === p.name) return; await queue(async () => { p.folder = await api.call('renameFolder', { from: p.folder, to: folderName(n) }); p.name = n; await persist(); }); render(); }) },
     ...(l.length ? [{ i: 'zip', t: 'Gửi cả dự án', d: 'Một file ZIP gồm ảnh và bảng danh sách Excel', f: guard(() => zipProject(p)) }] : []),
     { i: 'trash', t: 'Xóa dự án', bad: true, f: guard(async () => {
-      if (!await ask('Xóa dự án?', l.length ? `"${p.name}" và ${l.length} ảnh sẽ bị xóa hẳn khỏi máy, không lấy lại được.` : `Xóa dự án trống "${p.name}".`, l.length ? `Xóa ${l.length} ảnh` : 'Xóa', true)) return;
+      if (!await ask('Xóa dự án?', l.length ? `"${p.name}" và ${l.length} ảnh sẽ bị xóa hẳn. ${delText()}` : `Xóa dự án trống "${p.name}".`, l.length ? `Xóa ${l.length} ảnh` : 'Xóa', true)) return;
       await removePhotos(photosOf(p.id).map(x => x.id)); await api.call('deleteFolder', { name: p.folder });
       D.projects = D.projects.filter(x => x !== p); if (D.active === p.id) D.active = D.projects.length ? D.projects[D.projects.length - 1].id : null;
       await persist(); S.view = 'home'; render();
@@ -187,10 +188,11 @@ async function zipProject(p) {
   const ok = await api.call('zip', { folder: p.folder, ids: l.map(x => x.id), files: l.map(x => x.file), csv: csv(l) });
   if (ok && !api.native) { l.forEach(x => { x.bk = 1; }); persist(); render(); }
 }
-const removePhotos = ids => queue(async () => { for (const id of ids) { const p = D.photos.find(x => x.id === id); if (!p) continue; await api.call('deletePhoto', { id, folder: F(p).folder, file: p.file }); D.photos = D.photos.filter(x => x !== p); } await persist(); });
+const delText = () => api.native ? 'Xóa cả bản trong thư viện ảnh do app chép vào. Không lấy lại được.' : 'Không lấy lại được. Bản đã lưu vào thư viện Ảnh vẫn còn.';
+const removePhotos = ids => queue(async () => { for (const id of ids) { const p = D.photos.find(x => x.id === id); if (!p) continue; await api.call('deletePhoto', { id, folder: F(p).folder, file: p.file }); if (api.native && p.g) await api.call('ungallery', { uri: p.g }); D.photos = D.photos.filter(x => x !== p); } await persist(); });
 async function movePhotos(ids) {
   const cur = D.photos.find(p => p.id === ids[0]).p, to = await pickProject('Chuyển vào dự án', cur); if (!to) return false;
-  await queue(async () => { for (const id of ids) { const p = D.photos.find(x => x.id === id); if (!p || p.p === to) continue; p.file = await api.call('movePhoto', { from: F(p).folder, file: p.file, to: proj(to).folder }); p.p = to; p.v = (p.v || 0) + 1; if (D.set.project) await restamp(p); } await persist(); });
+  await queue(async () => { for (const id of ids) { const p = D.photos.find(x => x.id === id); if (!p || p.p === to) continue; p.file = await api.call('movePhoto', { from: F(p).folder, file: p.file, to: proj(to).folder }); p.p = to; p.v = (p.v || 0) + 1; if (D.set.project) await restamp(p); else if (p.g) await gallery(p); } await persist(); });
   toast(`Đã chuyển ${ids.length} ảnh sang ${proj(to).name}`); return true;
 }
 const sharePhotos = ids => { const l = ids.map(id => D.photos.find(p => p.id === id)).filter(p => p && !S.missing.has(p.id)); if (!l.length) return toast('File không còn trong máy'); return api.call('share', { ids: l.map(p => p.id), files: l.map(p => [F(p).folder, p.file]) }); };
@@ -211,15 +213,28 @@ async function store(src, p) { // src: ImageBitmap hoặc canvas
   const orig = await toBlob(c, .88), th = await toBlob(t, .78);
   Stamp.draw(x, w, h, info(p), D.set);
   const jpg = Exif.put(await toBlob(c, .9), info(p)); c.width = t.width = 0;
-  p.file = await api.call('savePhoto', { id: p.id, folder: F(p).folder, base: fileBase(p), jpg, orig, thumb: th });
+  p.file = await api.call('savePhoto', { id: p.id, folder: F(p).folder, base: fileBase(p), jpg, orig, thumb: th }); await gallery(p);
   D.photos.push(p); await persist();
+}
+// p.g: bản chép trong thư viện ảnh (Android: địa chỉ bản chép; iPhone: 1 khi đã lưu)
+async function gallery(p) {
+  if (!api.native || !D.set.gallery) return;
+  try { p.g = await api.call('gallery', { folder: F(p).folder, file: p.file, old: p.g || null }); } catch (e) { console.error(e); toast('Ảnh đã lưu trong dự án, nhưng chưa chép được vào thư viện'); }
+}
+const notInGallery = l => D.set.gallery ? l.filter(p => !p.g && !S.missing.has(p.id)) : [];
+const galleryRow = l => { const n = notInGallery(l).length; return n && !S.sel ? `<button class="row galrow" data-a="gal">${I('down')}<span>Lưu ${n > 20 ? '20/' + n : n} ảnh vào thư viện ảnh${api.native ? '' : `<small>Bấm đây, rồi chọn "Lưu${n > 1 ? ' ' + Math.min(n, 20) : ''} hình ảnh"</small>`}</span></button>` : ''; };
+async function saveGallery() {
+  const l = notInGallery(S.view === 'project' ? photosOf(S.pid) : D.photos).sort((a, b) => a.t - b.t).slice(0, 20); if (!l.length) return;
+  if (api.native) { toast('Đang chép vào thư viện ảnh...'); await queue(async () => { for (const p of l) if (D.photos.includes(p)) await gallery(p); await persist(); }); }
+  else { if (!await api.call('share', { save: true, ids: l.map(p => p.id), files: l.map(p => [F(p).folder, p.file]) })) return; l.forEach(p => { p.g = 1; }); await persist(); }
+  render(); if (l.every(p => p.g)) toast(api.native ? `Đã chép ${l.length} ảnh vào thư viện` : `Đã xong ${l.length} ảnh`);
 }
 async function restamp(p) { // vẽ lại chữ từ ảnh gốc
   const bmp = await createImageBitmap(await api.blob('orig', F(p))), c = canvas(bmp.width, bmp.height), x = c.getContext('2d');
   x.drawImage(bmp, 0, 0); bmp.close(); Stamp.draw(x, c.width, c.height, info(p), D.set);
   const jpg = Exif.put(await toBlob(c, .9), info(p)); c.width = 0;
   p.file = await api.call('savePhoto', { id: p.id, folder: F(p).folder, base: fileBase(p), jpg, oldFolder: F(p).folder, oldFile: p.file });
-  p.v = (p.v || 0) + 1; p.bk = 0;
+  p.v = (p.v || 0) + 1; p.bk = 0; if (api.native) await gallery(p); else p.g = 0;
 }
 function meta() {
   const g = S.gps.state === 'ok' && Date.now() - S.gps.at < 20000 ? S.gps : null;
@@ -399,12 +414,12 @@ const A = {
   clearq() { S.q = ''; render(); }, pmenu: projectMenu, storage,
   shoot: openCamera,
   sort(b) { S.sort = b.dataset.v; S.near = false; if (S.sort === 'near') api.call('perm', { location: true }).then(() => locate(true)); else locate(false); render(); },
-  fill: fillAddresses,
+  fill: fillAddresses, gal: saveGallery,
   select() { S.sel = new Set(); render(); }, unsel() { S.sel = null; render(); },
   selall() { S.sel = S.sel.size === S.list.length ? new Set() : new Set(S.list); render(); },
   selshare: () => sharePhotos([...S.sel]),
   async selmove() { if (await movePhotos([...S.sel])) { S.sel = null; render(); } },
-  async seldel() { const n = S.sel.size; if (await ask(`Xóa ${n} ảnh?`, 'Ảnh sẽ bị xóa hẳn khỏi máy, không lấy lại được.', `Xóa ${n} ảnh`, true)) { await removePhotos([...S.sel]); S.sel = null; render(); toast(`Đã xóa ${n} ảnh`); } },
+  async seldel() { const n = S.sel.size; if (await ask(`Xóa ${n} ảnh?`, delText(), `Xóa ${n} ảnh`, true)) { await removePhotos([...S.sel]); S.sel = null; render(); toast(`Đã xóa ${n} ảnh`); } },
   photo(b) { const id = b.dataset.id; if (S.sel) { S.sel.has(id) ? S.sel.delete(id) : S.sel.add(id); b.classList.toggle('sel'); $('.bar h1').textContent = S.sel.size ? 'Đã chọn ' + S.sel.size : 'Chọn ảnh'; document.querySelectorAll('.dock .act').forEach(x => { x.disabled = !S.sel.size; }); } else openViewer(id, [...S.list]); },
   set(b) { const k = b.dataset.k; D.set[k] = k === 'size' ? +b.dataset.v : b.dataset.v; persist(); const y = scrollY; render(); scrollTo(0, y); },
   camclose: closeCamera, snap, torch: async b => { S.torch = !S.torch; await track.applyConstraints({ advanced: [{ torch: S.torch }] }); b.classList.toggle('on', S.torch); },
@@ -416,7 +431,7 @@ const A = {
   sys() { stopStream(); return api.call('openCamera').catch(e => { startStream(); throw e; }); },
   last() { const l = D.photos.filter(p => p.p === D.active).map(p => p.id).reverse(); const p = D.photos[D.photos.length - 1]; if (p) openViewer(p.id, l.includes(p.id) ? l : [p.id]); },
   vclose: closeViewer,
-  async vdel() { const id = S.vid; if (!await ask('Xóa ảnh này?', 'Ảnh sẽ bị xóa hẳn khỏi máy, không lấy lại được.', 'Xóa ảnh', true)) return; const i = S.vlist.indexOf(id); await removePhotos([id]); S.vlist.splice(i, 1); S.vid = S.vlist[Math.min(i, S.vlist.length - 1)]; S.vid ? showPhoto() : closeViewer(); },
+  async vdel() { const id = S.vid; if (!await ask('Xóa ảnh này?', delText(), 'Xóa ảnh', true)) return; const i = S.vlist.indexOf(id); await removePhotos([id]); S.vlist.splice(i, 1); S.vid = S.vlist[Math.min(i, S.vlist.length - 1)]; S.vid ? showPhoto() : closeViewer(); },
   async vnote() { const p = D.photos.find(x => x.id === S.vid); const n = await prompt2('Sửa ghi chú', p.note, 'Lưu', { area: true, clear: true, chips: D.notes }); if (n == null || n === p.note) return; await queue(async () => { const old = p.note; p.note = n; try { await fonts(); await restamp(p); } catch (e) { p.note = old; throw e; } await persist(); }); if (S.vid === p.id) showPhoto(); toast('Đã sửa ghi chú trên ảnh'); },
   vmap() { const p = D.photos.find(x => x.id === S.vid); return api.call('openMap', { lat: p.lat, lon: p.lon, label: p.note || 'Ảnh' }); },
   async vmove() { if (await movePhotos([S.vid])) showPhoto(); }, vshare: () => sharePhotos([S.vid]),

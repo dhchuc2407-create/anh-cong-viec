@@ -34,12 +34,12 @@ if (!api) {
       done() { const n = dir.length / 2, sz = dir.reduce((s, x) => s + x.length, 0); return new Blob([...parts, ...dir, rec(0x06054b50, [[2, 0], [2, 0], [2, n], [2, n], [4, sz], [4, off], [2, 0]])], { type: 'application/zip' }); },
     };
   }
-  async function send(files) {
+  async function send(files, save) {
     if (navigator.canShare && navigator.canShare({ files })) {
       try { await navigator.share({ files }); return true; }
       catch (e) { if (e.name === 'AbortError') return false; if (e.name !== 'NotAllowedError') throw e; }
       // Safari đòi một lần chạm mới sau khi chuẩn bị file lâu
-      return new Promise(ok => askTap('Đã chuẩn bị xong', files.length > 1 ? `${files.length} ảnh sẵn sàng để gửi.` : files[0].name, 'Gửi hoặc lưu vào Tệp', async () => {
+      return new Promise(ok => askTap('Đã chuẩn bị xong', save ? `Bấm nút dưới, rồi chọn "Lưu ${files.length > 1 ? files.length + ' ' : ''}hình ảnh".` : files.length > 1 ? `${files.length} ảnh sẵn sàng để gửi.` : files[0].name, save ? 'Lưu vào thư viện Ảnh' : 'Gửi hoặc lưu vào Tệp', async () => {
         try { await navigator.share({ files }); ok(true); } catch (e) { ok(false); }
       }, () => ok(false)));
     }
@@ -79,7 +79,7 @@ if (!api) {
       z.add(`${a.folder}/danh-sach.csv`, u.buffer);
       return send([new File([z.done()], a.folder + '.zip', { type: 'application/zip' })]);
     },
-    async share(a) { const f = []; for (let i = 0; i < a.ids.length; i++) f.push(new File([await get('photo/' + a.ids[i])], a.files[i][1], { type: 'image/jpeg' })); return send(f); },
+    async share(a) { const f = []; for (let i = 0; i < a.ids.length; i++) f.push(new File([await get('photo/' + a.ids[i])], a.files[i][1], { type: 'image/jpeg' })); return send(f, a.save); },
     async geocode(a) {
       // Nominatim (OpenStreetMap): tối đa 1 lượt mỗi giây theo quy định sử dụng
       const w = lastGeo + 1100 - Date.now(); lastGeo = Math.max(Date.now(), lastGeo + 1100); if (w > 0) await new Promise(r => setTimeout(r, w));
@@ -109,5 +109,7 @@ if (!api) {
     },
     blob: async (kind, p) => kind === 'captured' ? picked : get(kind + '/' + p.id),
   };
+  // Có bản mới: tự nạp lại khi app đang rảnh
+  if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (!S.cam && !S.vid && !waiting && $('#sheet').hidden) location.reload(); });
   if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
 }

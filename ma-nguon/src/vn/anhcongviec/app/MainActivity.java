@@ -158,6 +158,12 @@ public class MainActivity extends Activity implements LocationListener {
                 return;
             case "movePhoto": done(id, store.movePhoto(a.getString("from"), a.getString("file"), a.getString("to"))); return;
             case "deletePhoto": store.deletePhoto(a.getString("id"), a.getString("folder"), a.getString("file")); done(id, null); return;
+            case "gallery": {
+                String uri = toGallery(a.getString("folder"), a.getString("file"));
+                dropGallery(str(a, "old")); // chỉ bỏ bản cũ khi bản mới đã ghi xong
+                done(id, uri); return;
+            }
+            case "ungallery": dropGallery(str(a, "uri")); done(id, null); return;
             case "missing": {
                 JSONArray in = a.getJSONArray("files"), out = new JSONArray();
                 for (int i = 0; i < in.length(); i++) {
@@ -245,6 +251,43 @@ public class MainActivity extends Activity implements LocationListener {
         i.setClipData(c);
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         startActivity(Intent.createChooser(i, "Gửi ảnh"));
+    }
+
+    // ---------- thư viện ảnh: Pictures/AnhCongViec/<dự án> ----------
+    private String toGallery(String folder, String file) throws IOException {
+        File src = store.photo(folder, file);
+        if (Build.VERSION.SDK_INT < 29) {
+            File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "AnhCongViec/" + Store.safe(folder));
+            if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Không ghi được vào thư viện ảnh");
+            File out = Store.free(dir, file.replaceAll("\\.jpg$", ""), ".jpg");
+            InputStream in = new FileInputStream(src);
+            try { OutputStream o = new FileOutputStream(out); try { Store.copy(in, o); } finally { o.close(); } } finally { in.close(); }
+            android.media.MediaScannerConnection.scanFile(this, new String[]{out.getPath()}, new String[]{"image/jpeg"}, null);
+            return out.getPath();
+        }
+        ContentResolver cr = getContentResolver();
+        ContentValues v = new ContentValues();
+        v.put(MediaStore.MediaColumns.DISPLAY_NAME, file);
+        v.put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg");
+        v.put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/AnhCongViec/" + Store.safe(folder));
+        v.put(MediaStore.MediaColumns.IS_PENDING, 1);
+        Uri u = cr.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+        if (u == null) throw new IOException("Không ghi được vào thư viện ảnh");
+        try {
+            InputStream in = new FileInputStream(src);
+            try { OutputStream o = cr.openOutputStream(u); try { Store.copy(in, o); } finally { o.close(); } } finally { in.close(); }
+            v.clear(); v.put(MediaStore.MediaColumns.IS_PENDING, 0);
+            cr.update(u, v, null, null);
+        } catch (IOException e) { cr.delete(u, null, null); throw e; }
+        return u.toString();
+    }
+    /** Chỉ xóa bản do chính app này chép vào. */
+    private void dropGallery(String u) {
+        if (u == null || u.isEmpty()) return;
+        try {
+            if (u.startsWith("content:")) getContentResolver().delete(Uri.parse(u), null, null);
+            else if (new File(u).delete()) android.media.MediaScannerConnection.scanFile(this, new String[]{u}, null, null);
+        } catch (RuntimeException e) { /* người dùng đã xóa trong thư viện */ }
     }
 
     private JSONObject perms() throws JSONException {
