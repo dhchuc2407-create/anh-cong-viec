@@ -55,7 +55,7 @@ function grid(list, showProj) {
   const days = new Map(); [...list].sort((a, b) => b.t - a.t).forEach(p => { const k = dayKey(p.t); days.has(k) ? days.get(k).push(p) : days.set(k, [p]); });
   return [...days].map(([k, l]) => `<h2>${dayName(k)} <span class="mute sm">${l.length} ảnh</span></h2><div class="grid${l.length > 2 ? ' mosaic' : ''}">${l.map(p => cell(p, showProj ? esc((proj(p.p) || {}).name) : '')).join('')}</div>`).join('');
 }
-const VER = '1.3';
+const VER = '1.4';
 const tab = (a, i, t, on, n) => `<button data-a="${a}" class="${on ? 'on' : ''}"${on ? ' aria-current="page"' : ''}>${I(i)}${t}${n ? `<em>${n > 99 ? '99+' : n}</em>` : ''}</button>`;
 const dock = () => { const w = S.view; return `<nav class="dock">${tab('home', 'folder', 'Dự án', w === 'home' || w === 'project')}${tab('all', 'grid', 'Tất cả', w === 'all')}<button class="cam" data-a="shoot" aria-label="Chụp ảnh">${I('camera')}</button>${api.native ? tab('near', 'pin', 'Gần tôi', w === 'near') : tab('gal', 'down', 'Lưu ảnh', false, notInGallery(D.photos).length)}${tab('settings', 'gear', 'Cài đặt', w === 'settings')}</nav>`; };
 const selBar = () => { const d = S.sel.size ? '' : ' disabled'; return `<nav class="dock three"><button class="act" data-a="selshare"${d}>${I('share')}Gửi</button><button class="act" data-a="selmove"${d}>${I('move')}Chuyển</button><button class="act" data-a="seldel"${d}>${I('trash')}Xóa</button></nav>`; };
