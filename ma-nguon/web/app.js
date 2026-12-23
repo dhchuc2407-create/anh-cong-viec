@@ -55,7 +55,7 @@ function grid(list, showProj) {
   const days = new Map(); [...list].sort((a, b) => b.t - a.t).forEach(p => { const k = dayKey(p.t); days.has(k) ? days.get(k).push(p) : days.set(k, [p]); });
   return [...days].map(([k, l]) => `<h2>${dayName(k)} <span class="mute sm">${l.length} ảnh</span></h2><div class="grid${l.length > 2 ? ' mosaic' : ''}">${l.map(p => cell(p, showProj ? esc((proj(p.p) || {}).name) : '')).join('')}</div>`).join('');
 }
-const VER = '1.2';
+const VER = '1.3';
 const tab = (a, i, t, on, n) => `<button data-a="${a}" class="${on ? 'on' : ''}"${on ? ' aria-current="page"' : ''}>${I(i)}${t}${n ? `<em>${n > 99 ? '99+' : n}</em>` : ''}</button>`;
 const dock = () => { const w = S.view; return `<nav class="dock">${tab('home', 'folder', 'Dự án', w === 'home' || w === 'project')}${tab('all', 'grid', 'Tất cả', w === 'all')}<button class="cam" data-a="shoot" aria-label="Chụp ảnh">${I('camera')}</button>${api.native ? tab('near', 'pin', 'Gần tôi', w === 'near') : tab('gal', 'down', 'Lưu ảnh', false, notInGallery(D.photos).length)}${tab('settings', 'gear', 'Cài đặt', w === 'settings')}</nav>`; };
 const selBar = () => { const d = S.sel.size ? '' : ' disabled'; return `<nav class="dock three"><button class="act" data-a="selshare"${d}>${I('share')}Gửi</button><button class="act" data-a="selmove"${d}>${I('move')}Chuyển</button><button class="act" data-a="seldel"${d}>${I('trash')}Xóa</button></nav>`; };
@@ -101,6 +101,7 @@ function render() {
       <h2>Thư viện ảnh của máy</h2><div class="card">${chk('gallery', 'Lưu thêm vào thư viện ảnh', api.native ? 'Mỗi dự án một album riêng. Tắt đi thì ảnh mới chỉ nằm trong app.' : 'iPhone bắt buộc bấm xác nhận, nên chụp xong app sẽ hỏi lưu một lần.')}</div>
       <h2>Cỡ ảnh lưu</h2>${seg('size', [[1920, 'Nhẹ'], [2880, 'Vừa'], [4032, 'Lớn nhất']])}
       <h2>Ảnh nằm ở đâu</h2><p class="mute">${api.native ? 'Bộ nhớ trong, thư mục Documents, AnhCongViec, mỗi dự án một thư mục. Mở được bằng app File của máy hoặc khi cắm cáp vào máy tính. Gỡ app thì ảnh vẫn còn, nhưng app cài lại sẽ không tự đọc được ảnh cũ. Khi có bản mới, cài đè lên, không gỡ bản cũ.' : 'Trong kho riêng của app. Xóa app khỏi màn hình chính là mất ảnh trong app, nên hãy lưu vào thư viện Ảnh, hoặc mở dự án và chọn "Gửi cả dự án" để cất vào Tệp.'}</p>
+      ${api.native ? '' : `<h2>Sao lưu toàn bộ</h2><div class="card"><button class="row" data-a="backup">${I('zip')}<span>Tạo file sao lưu<small>Mọi dự án, ảnh và ghi chú trong một file</small></span></button><button class="row" data-a="restore">${I('down')}<span>Khôi phục từ file sao lưu<small>Dùng khi thêm lại app hoặc đổi iPhone</small></span></button></div>`}
       <p class="mute sm">Phiên bản ${VER}${api.native ? '' : '. Dữ liệu địa chỉ © người đóng góp OpenStreetMap'}</p>`;
   }
   m.innerHTML = h + (S.sel ? selBar() : dock()); hydrate(m); demo();
@@ -454,6 +455,24 @@ const A = {
   clearq() { S.q = ''; render(); }, pmenu: projectMenu, storage,
   shoot: openCamera,
   sort(b) { S.sort = b.dataset.v; S.near = false; if (S.sort === 'near') api.call('perm', { location: true }).then(() => locate(true)); else locate(false); render(); },
+  async backup() {
+    if (!D.photos.length) return toast('Chưa có ảnh để sao lưu');
+    toast('Đang tạo file sao lưu...'); await chain;
+    const f = await api.backup(JSON.stringify(D)), mb = Math.max(1, Math.round(f.size / 1048576));
+    askTap('File sao lưu đã sẵn sàng', `${D.photos.length} ảnh, khoảng ${mb} MB. Trong bảng hiện ra, chọn "Lưu vào Tệp", chọn nơi lưu rồi bấm Lưu.`, 'Lưu file sao lưu', guard(() => api.send([f])), () => {});
+  },
+  async restore() {
+    const f = await api.pickFile(); if (!f) return; toast('Đang đọc file sao lưu...');
+    const n = await api.restore(f, (i, t) => { if (i % 10 === 0) toast(`Đang khôi phục ${Math.round(i / t * 100)}%`); });
+    // Gộp vào dữ liệu đang có, không ghi đè ảnh hay dự án mới hơn
+    const have = new Set(D.photos.map(p => p.id)); let add = 0;
+    for (const p of n.projects) if (!proj(p.id)) D.projects.push(p);
+    for (const p of n.photos) if (!have.has(p.id) && proj(p.p)) { delete p.filling; D.photos.push(p); add++; }
+    D.photos.sort((a, b) => a.t - b.t); if (!proj(D.active)) D.active = proj(n.active) ? n.active : (D.projects[0] || {}).id || null;
+    D.notes = [...new Set([...D.notes, ...(n.notes || [])])].slice(0, 10); if (!have.size) D.set = { ...D.set, ...n.set };
+    S.missing = new Set(await api.call('missing', { files: D.photos.map(p => [p.id, F(p).folder, p.file]) }));
+    await persist(); go('home'); toast(add ? `Đã khôi phục ${add} ảnh` : 'Các ảnh trong file này đã có sẵn trong app');
+  },
   fill: fillAddresses, gal: saveGallery,
   select() { S.sel = new Set(); render(); }, unsel() { S.sel = null; render(); },
   selall() { S.sel = S.sel.size === S.list.length ? new Set() : new Set(S.list); render(); },
