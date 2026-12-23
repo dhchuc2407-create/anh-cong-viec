@@ -25,10 +25,11 @@ let srv;
   // chụp khi chưa có GPS: không in chữ chờ, tự bổ sung sau
   await pg.evaluate(() => { S.gps = { state: 'wait' }; S.addr = null; D.note = 'Tủ điện hạ thế'; camText(); if (!api.native) {} }); await tap('[data-a=snap]'); await pg.waitForFunction(() => D.photos.length === 3);
   await pg.evaluate(() => __event('gps', { state: 'ok', lat: 14.35, lon: 108.1, acc: 8, alt: 500, age: 0 })); await pg.waitForFunction(() => D.photos[2].lat != null && D.photos[2].addr && waiting === 0, null, { timeout: 15000 }); assert(true, 'bổ sung GPS sau khi chụp');
-  await pg.evaluate(() => { D.note = ''; }); await tap('[data-a=camclose]'); await wait(400); await shot('3-du-an');
+  await pg.evaluate(() => { D.note = ''; }); if (mode === 'ios') await pg.evaluate(() => { window.calls = 0; navigator.canShare = () => true; navigator.share = async o => { window.calls++; window.active = navigator.userActivation.isActive; window.shared = o.files.length; if (window.calls === 1) throw new DOMException('', 'AbortError'); }; }); await wait(300); await tap('[data-a=camclose]'); await wait(400); await shot('3-du-an');
   const files = () => cp.execSync(`find ${T}/Pictures -name '*.jpg' | wc -l`).toString().trim();
   if (mode === 'android') assert(files() === '3', 'tự chép 3 ảnh vào thư viện, không trùng sau khi điền GPS');
-  else { await wait(600); await shot('3b-luu'); await pg.evaluate(() => { navigator.canShare = () => true; navigator.share = async o => { window.shared = o.files.length; }; closeSheet(); }); await tap('.galrow'); await pg.waitForSelector('[data-y]:not([disabled])'); await shot('3a-bang-luu'); await tap('[data-y]'); await wait(900); await shot('3c-hoi'); assert(await pg.evaluate(() => window.shared === 3 && D.photos.every(p => !p.g)), 'mở bảng lưu 3 ảnh, chưa vội đánh dấu'); await tap('[data-h]'); await wait(500); await shot('3d-tung-anh'); assert(await pg.locator('.hand img').count() === 3, 'cách lưu dự phòng'); await tap('[data-y]'); await wait(400); await pg.evaluate(() => { navigator.canShare = undefined; }); assert(await pg.evaluate(() => D.photos.every(p => p.g === 1)) && await pg.locator('.galrow').count() === 0, 'lưu ảnh mới vào thư viện một lần'); }
+  else { assert(await pg.evaluate(() => calls === 1 && shared === 3 && active && document.querySelector('#sheet').hidden && D.photos.every(p => !p.g)), 'đóng máy ảnh là mở bảng lưu 3 ảnh ngay trong cú chạm; hủy thì chưa đánh dấu');
+    await tap('[data-a=gal]'); await wait(500); assert(await pg.evaluate(() => calls === 2 && shared === 3), 'nút Lưu ảnh mở thẳng bảng lưu'); await pg.evaluate(() => { navigator.canShare = undefined; }); assert(await pg.evaluate(() => D.photos.every(p => p.g === 1)) && await pg.locator('.dock em').count() === 0, 'lưu ảnh mới vào thư viện một lần'); }
   await shot('3-du-an'); await tap('.ph'); await wait(700); await shot('4-xem-anh');
   await tap('[data-a=vnote]'); await pg.fill('#sheet textarea', 'Tủ điện hạ thế, aptomat 400A cần siết lại đầu cốt pha B'); await tap('[data-y]'); await pg.waitForFunction(() => waiting === 0 && !document.querySelector('#toast').textContent.includes('Đang')); await wait(700); await shot('5-sua-ghi-chu');
   assert(await count() === 3, 'sửa không nhân đôi');
@@ -49,6 +50,13 @@ let srv;
   if (mode === 'android') { await pg.evaluate(() => { if (S.vid) closeViewer(); __event('captured'); }); await idle(3); assert(true, 'nhận ảnh từ máy ảnh hệ thống'); console.log(cp.execSync(`cd ${T} && find Documents Pictures -type f | sort`).toString()); }
   await pg.evaluate(() => { while (__back()); }); await tap('[data-a=shoot]'); await wait(1200); await pg.setViewportSize({ width: 844, height: 390 }); await wait(500); await shot('12-ngang');
   await pg.evaluate(() => closeCamera()); await pg.setViewportSize({ width: 390, height: 844 }); await pg.emulateMedia({ colorScheme: 'dark' }); await wait(300); await shot('13-toi');
+  { // cần gạt: bật thì không lưu vào máy
+    await tap('[data-a=settings]'); assert(!await pg.locator('[data-only]').isChecked(), 'cần gạt mặc định tắt'); await tap('[data-only]'); await wait(200); await shot('15-can-gat');
+    const n = await count(), c = mode === 'android' ? files() : await pg.evaluate(() => { navigator.canShare = () => true; window.calls = 0; });
+    await tap('[data-a=shoot]'); await pg.waitForFunction(() => stream); await wait(500); await tap('[data-a=snap]'); await idle(n + 1); await tap('[data-a=camclose]'); await wait(500);
+    assert(mode === 'android' ? files() === c : await pg.evaluate(() => window.calls === 0), 'bật cần gạt: ảnh chỉ nằm trong app');
+    await tap('[data-a=home]'); await wait(200); await tap('.reel .ph'); await tap('[data-a=vdel]'); await tap('[data-y]'); await wait(400); await pg.evaluate(() => { while (__back()); navigator.canShare = undefined; }); await tap('[data-a=settings]'); await tap('[data-only]'); await tap('[data-a=home]'); await wait(200); await shot('16-cuoi');
+  }
   if (mode === 'ios') { // sao lưu, xóa sạch như khi gỡ app, rồi khôi phục
     const before = await pg.evaluate(() => JSON.stringify([D.projects, D.photos.map(p => [p.id, p.note, p.lat, p.addr])]));
     await tap('[data-a=settings]'); await tap('[data-a=backup]'); await pg.waitForSelector('#sheet [data-y]'); const dl = pg.waitForEvent('download'); await tap('#sheet [data-y]'); await (await dl).saveAs(T + '/saoluu.zip');
