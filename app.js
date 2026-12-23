@@ -4,7 +4,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.ch
 const P = {
   camera: 'M3 8h4l2-3h6l2 3h4v11H3z M12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8', search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14 M16 16l5 5', gear: 'M4 7h10 M18 7h2 M4 17h2 M10 17h10 M16 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4 M8 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4',
   more: 'M12 5v.01 M12 12v.01 M12 19v.01', back: 'M15 5l-7 7 7 7', x: 'M6 6l12 12 M18 6L6 18', plus: 'M12 5v14 M5 12h14', folder: 'M3 6h6l2 3h10v10H3z', share: 'M12 15V3 M8 7l4-4 4 4 M5 12v8h14v-8', move: 'M3 6h6l2 3h10v10H3z M9 14h6 M13 12l2 2-2 2', trash: 'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13',
-  pen: 'M4 20l1-5L16 4l4 4L9 19z', pin: 'M12 21s7-6.5 7-11a7 7 0 0 0-14 0c0 4.500 7 11 7 11 M12 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4', copy: 'M9 9h11v11H9z M5 15H4V4h11v1', check: 'M5 12l5 5 9-10', torch: 'M13 2L5 14h6l-1 8 8-12h-6z', zip: 'M4 8l2-4h12l2 4v12H4z M4 8h16 M12 11v6 M9 14l3 3 3-3', phone: 'M7 2h10v20H7z M11 18h2', down: 'M6 9l6 6 6-6',
+  pen: 'M4 20l1-5L16 4l4 4L9 19z', pin: 'M12 21s7-6.5 7-11a7 7 0 0 0-14 0c0 4.500 7 11 7 11 M12 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4', copy: 'M9 9h11v11H9z M5 15H4V4h11v1', check: 'M5 12l5 5 9-10', grid: 'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z', torch: 'M13 2L5 14h6l-1 8 8-12h-6z', zip: 'M4 8l2-4h12l2 4v12H4z M4 8h16 M12 11v6 M9 14l3 3 3-3', phone: 'M7 2h10v20H7z M11 18h2', down: 'M12 4v11 M7 11l5 5 5-5 M5 20h14', chev: 'M6 9l6 6 6-6',
 };
 const I = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
 const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
@@ -28,7 +28,7 @@ const guard = f => async (...a) => { try { return await f(...a); } catch (e) { c
 
 // ---------- hiển thị ----------
 const seen = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { seen.unobserve(e.target); load(e.target); } }), { rootMargin: '500px' });
-async function load(img) { const p = D.photos.find(x => x.id === img.dataset.t); if (p) try { img.src = await api.url('thumb', F(p)); } catch (e) { /* để ô trống */ } }
+async function load(img) { const p = D.photos.find(x => x.id === img.dataset.t); if (p) try { img.src = await api.url(img.dataset.big ? 'photo' : 'thumb', F(p)); } catch (e) { /* để ô trống */ } }
 const thumb = p => `<img data-t="${p.id}" alt="">`;
 const hydrate = r => r.querySelectorAll('img[data-t]:not([src])').forEach(i => seen.observe(i));
 
@@ -36,6 +36,7 @@ const dayKey = t => { const d = new Date(t); return new Date(d.getFullYear(), d.
 function dayName(k) { const n = Math.round((dayKey(Date.now()) - k) / 864e5); return n === 0 ? 'Hôm nay' : n === 1 ? 'Hôm qua' : ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'][new Date(k).getDay()] + ', ' + Stamp.date(k); }
 function dist(a, b) { const r = Math.PI / 180, x = (b.lon - a.lon) * r * Math.cos((a.lat + b.lat) / 2 * r), y = (b.lat - a.lat) * r; return Math.hypot(x, y) * 6371000; }
 const far = m => m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(m < 1e4 ? 1 : 0).replace('.', ',') + ' km';
+const isNear = () => S.view === 'near' || (S.view === 'project' && S.sort === 'near');
 const here = () => S.gps.state === 'ok' && Date.now() - S.gps.at < 60000 ? S.gps : null;
 
 function find(q) {
@@ -46,67 +47,78 @@ function grid(list, showProj) {
   S.list = [];
   const cell = (p, extra) => { S.list.push(p.id); const s = S.sel && S.sel.has(p.id); return `<button class="ph${s ? ' sel' : ''}" data-a="photo" data-id="${p.id}" aria-label="${esc(p.note || 'Ảnh')} ${Stamp.time(p.t)}">${thumb(p)}${S.missing.has(p.id) ? '<span class="gone">File không còn trong máy</span>' : ''}${p.note || extra ? `<span class="cap">${extra ? extra + '<br>' : ''}<i>${esc(p.note)}</i></span>` : ''}${S.sel ? `<span class="ck">${I('check')}</span>` : ''}</button>`; };
   const h = here();
-  if (S.sort === 'near' && !showProj) {
+  if (S.view === 'near' || (S.view === 'project' && S.sort === 'near')) {
     if (!h) return `<p class="mute">Đang lấy vị trí hiện tại...</p>`;
     const a = list.filter(p => p.lat != null).map(p => [dist(h, p), p]).sort((x, y) => x[0] - y[0]);
-    return `<div class="grid" style="margin-top:12px">${a.map(([d, p]) => cell(p, far(d))).join('')}</div>${a.length < list.length ? `<p class="mute sm">${list.length - a.length} ảnh không có tọa độ nên không hiện ở đây.</p>` : ''}`;
+    return `<div class="grid" style="margin-top:12px">${a.map(([d, p]) => cell(p, far(d) + (showProj ? ', ' + esc((proj(p.p) || {}).name) : ''))).join('')}</div>${a.length < list.length ? `<p class="mute sm">${list.length - a.length} ảnh không có tọa độ nên không hiện ở đây.</p>` : ''}`;
   }
   const days = new Map(); [...list].sort((a, b) => b.t - a.t).forEach(p => { const k = dayKey(p.t); days.has(k) ? days.get(k).push(p) : days.set(k, [p]); });
-  return [...days].map(([k, l]) => `<h2>${dayName(k)} <span class="mute sm">${l.length} ảnh</span></h2><div class="grid">${l.map(p => cell(p, showProj ? esc((proj(p.p) || {}).name) : '')).join('')}</div>`).join('');
+  return [...days].map(([k, l]) => `<h2>${dayName(k)} <span class="mute sm">${l.length} ảnh</span></h2><div class="grid${l.length > 2 ? ' mosaic' : ''}">${l.map(p => cell(p, showProj ? esc((proj(p.p) || {}).name) : '')).join('')}</div>`).join('');
 }
-const shootBtn = () => { const p = proj(D.active); return `<div class="dock"><button class="btn p shoot" data-a="shoot">${I('camera')}<span>Chụp ảnh<small>${p ? 'Lưu vào: ' + esc(p.name) : 'Tạo dự án rồi chụp'}</small></span></button></div>`; };
-const selBar = () => { const n = S.sel.size, d = n ? '' : ' disabled'; return `<div class="dock"><div class="acts"><button class="act" data-a="selshare"${d}>${I('share')}Gửi</button><button class="act" data-a="selmove"${d}>${I('move')}Chuyển</button><button class="act" data-a="seldel"${d}>${I('trash')}Xóa</button></div></div>`; };
+const VER = '1.2';
+const tab = (a, i, t, on, n) => `<button data-a="${a}" class="${on ? 'on' : ''}"${on ? ' aria-current="page"' : ''}>${I(i)}${t}${n ? `<em>${n > 99 ? '99+' : n}</em>` : ''}</button>`;
+const dock = () => { const w = S.view; return `<nav class="dock">${tab('home', 'folder', 'Dự án', w === 'home' || w === 'project')}${tab('all', 'grid', 'Tất cả', w === 'all')}<button class="cam" data-a="shoot" aria-label="Chụp ảnh">${I('camera')}</button>${api.native ? tab('near', 'pin', 'Gần tôi', w === 'near') : tab('gal', 'down', 'Lưu ảnh', false, notInGallery(D.photos).length)}${tab('settings', 'gear', 'Cài đặt', w === 'settings')}</nav>`; };
+const selBar = () => { const d = S.sel.size ? '' : ' disabled'; return `<nav class="dock three"><button class="act" data-a="selshare"${d}>${I('share')}Gửi</button><button class="act" data-a="selmove"${d}>${I('move')}Chuyển</button><button class="act" data-a="seldel"${d}>${I('trash')}Xóa</button></nav>`; };
+const selHead = () => `<header class="head sel"><button class="gb" data-a="unsel" aria-label="Bỏ chọn">${I('x')}</button><h1>${S.sel.size ? 'Đã chọn ' + S.sel.size : 'Chọn ảnh'}</h1><button class="btn" data-a="selall">Tất cả</button></header>`;
 
 function notices() {
   let h = '';
   if (!api.native && !standalone) h += iOS
     ? `<div class="note"><b>Thêm app vào màn hình chính trước khi chụp</b>Trong Safari, bấm nút Chia sẻ rồi chọn "Thêm vào MH chính". Ảnh chụp ngay trong Safari sẽ không tự chuyển sang app.</div>`
-    : /Android/.test(navigator.userAgent) ? `<div class="note"><b>Máy Android nên dùng bản cài đặt</b>Bản này lưu ảnh thành thư mục thật trong máy.<br><a class="btn p" style="text-decoration:none;color:var(--on)" href="AnhCongViec.apk" download>Tải app cho Android</a></div>` : '';
+    : /Android/.test(navigator.userAgent) ? `<div class="note"><b>Máy Android nên dùng bản cài đặt</b>Bản này lưu ảnh thành thư mục thật trong máy.<br><a class="btn p" href="AnhCongViec.apk" download>Tải app cho Android</a></div>` : '';
   if (S.env.needStorage) h += `<div class="note"><b>App cần quyền lưu ảnh vào máy</b><button class="btn p" data-a="storage">Cho phép</button></div>`;
   else if (S.env.storageOk === false) h += `<div class="note"><b>Không ghi được vào thư mục ảnh</b>Kiểm tra bộ nhớ còn trống không, rồi mở lại app.</div>`;
   else if (S.env.hidden === false) h += `<div class="note"><b>Máy này không cho ẩn thư mục ảnh</b>Ảnh vẫn nằm riêng từng thư mục, nhưng có thể hiện trong thư viện ảnh.</div>`;
-  if (!api.native) { const n = D.photos.filter(p => !p.bk).length; if (n >= 20) h += `<div class="note"><b>${n} ảnh chưa sao lưu</b>Ảnh nằm trong app này. Nếu xóa app khỏi màn hình chính thì ảnh mất theo. Mở từng dự án, chọn "Gửi cả dự án" để lưu vào Tệp.</div>`; }
+  if (!api.native) { const n = D.photos.filter(p => !p.bk && !p.g).length; if (n >= 20) h += `<div class="note"><b>${n} ảnh chỉ có trong app này</b>Nếu xóa app khỏi màn hình chính thì ảnh mất theo. Bấm Lưu ảnh ở thanh dưới, hoặc mở dự án và chọn "Gửi cả dự án" để cất vào Tệp.</div>`; }
   return h;
 }
 
 function render() {
-  const m = $('#main'); let h;
-  if (S.sel) h = `<div class="bar back"><button class="ib" data-a="unsel" aria-label="Bỏ chọn">${I('x')}</button><h1>${S.sel.size ? 'Đã chọn ' + S.sel.size : 'Chọn ảnh'}</h1><button class="btn" data-a="selall">Tất cả</button></div>`;
-  if (S.view === 'home') {
-    if (!S.sel) h = `<div class="bar"><h1>Ảnh Công Việc</h1><button class="ib" data-a="new" aria-label="Dự án mới">${I('plus')}</button><button class="ib" data-a="settings" aria-label="Cài đặt">${I('gear')}</button></div>`;
-    h += `<label class="search">${I('search')}<input id="q" type="search" placeholder="Tìm ghi chú, địa chỉ, ngày 9/12" value="${esc(S.q)}" autocomplete="off" enterkeyhint="search" aria-label="Tìm ảnh"><button data-a="clearq" aria-label="Xóa tìm kiếm"${S.q ? '' : ' hidden'}>${I('x')}</button></label><div id="body"></div>`;
-    if (S.sel) h += selBar(); else h += shootBtn();
-    m.innerHTML = h; body();
-  } else if (S.view === 'project') {
-    const p = proj(S.pid), l = photosOf(S.pid), na = l.filter(x => x.lat != null && !x.addr).length;
-    if (!S.sel) h = `<div class="bar back"><button class="ib" data-a="home" aria-label="Quay lại">${I('back')}</button><h1>${esc(p.name)}</h1><button class="ib" data-a="pmenu" aria-label="Tùy chọn dự án">${I('more')}</button></div>`;
-    if (l.length) h += galleryRow(l) + (S.sel ? '' : `<div class="tools"><div class="seg"><button data-a="sort" data-v="new" class="${S.sort === 'new' ? 'on' : ''}">Theo ngày</button><button data-a="sort" data-v="near" class="${S.sort === 'near' ? 'on' : ''}">Gần tôi</button></div><button class="btn" data-a="select">Chọn</button></div>`) + (na && !S.sel ? `<button class="row sm" data-a="fill">${I('pin')}<span>${na} ảnh chưa có địa chỉ. Bấm để điền khi có mạng.</span></button>` : '') + grid(l);
-    else h += `<div class="empty">${I('camera')}<b>Chưa có ảnh nào</b><p>Bấm Chụp ảnh, ảnh sẽ vào thẳng dự án này.</p></div>`;
-    m.innerHTML = h + (S.sel ? selBar() : shootBtn()); hydrate(m);
-  } else if (S.view === 'settings') {
-    const s = D.set, chk = (k, t, d) => `<label class="row"><span>${t}${d ? `<small>${d}</small>` : ''}</span><input type="checkbox" data-set="${k}"${s[k] ? ' checked' : ''}></label>`;
-    const seg = (k, o) => `<div class="seg${o.length > 3 ? ' four' : ''}">${o.map(([v, t]) => `<button data-a="set" data-k="${k}" data-v="${v}" class="${s[k] == v ? 'on' : ''}">${t}</button>`).join('')}</div>`;
-    m.innerHTML = `<div class="bar back"><button class="ib" data-a="home" aria-label="Quay lại">${I('back')}</button><h1>Cài đặt</h1></div>
-      <canvas id="demo" style="width:100%;border-radius:14px;display:block"></canvas>
-      <h2>Vị trí khung chữ</h2>${seg('corner', [['tl', 'Trên trái'], ['tr', 'Trên phải'], ['bl', 'Dưới trái'], ['br', 'Dưới phải']])}
-      <h2>Cỡ chữ trên ảnh</h2>${seg('text', [['s', 'Nhỏ'], ['m', 'Vừa'], ['l', 'Lớn']])}
-      <h2>In lên ảnh</h2>${chk('time', 'Ngày giờ')}${chk('gps', 'Tọa độ GPS')}${chk('acc', 'Sai số GPS', 'Ví dụ ±5m')}${chk('addr', 'Địa chỉ', api.native ? 'Chỉ có khi máy có mạng' : 'Cần mạng. Tọa độ được gửi tới OpenStreetMap để tra địa chỉ.')}${chk('project', 'Tên dự án')}
-      <h2>Thư viện ảnh của máy</h2>${chk('gallery', 'Lưu thêm vào thư viện ảnh', api.native ? 'Mỗi dự án một album riêng. Tắt đi thì ảnh mới chỉ nằm trong app.' : 'iPhone bắt buộc bấm xác nhận, nên app gom ảnh mới lại để lưu một lần.')}
-      <h2>Cỡ ảnh lưu</h2>${seg('size', [[1920, 'Nhẹ'], [2880, 'Vừa'], [4032, 'Lớn nhất']])}
-      <h2>Ảnh nằm ở đâu</h2><p class="mute" style="margin:0">${api.native ? 'Bộ nhớ trong, thư mục Documents, AnhCongViec, mỗi dự án một thư mục. Mở được bằng app File của máy hoặc khi cắm cáp vào máy tính. Gỡ app thì ảnh vẫn còn, nhưng app cài lại sẽ không tự đọc được ảnh cũ. Khi có bản mới, cài đè lên, không gỡ bản cũ.' : 'Trong kho riêng của app, tách khỏi thư viện Ảnh. Xóa app khỏi màn hình chính là mất ảnh, nên hãy sao lưu từng dự án vào Tệp bằng "Gửi cả dự án".'}</p>
-      ${api.native ? '' : '<p class="mute sm">Dữ liệu địa chỉ © người đóng góp OpenStreetMap</p>'}`;
-    demo();
+  const m = $('#main'), v = S.view; let h = '';
+  document.body.className = 'v-' + v;
+  if (v === 'home') {
+    h = S.sel ? selHead() : `<header class="head"><div><h1>Ảnh công việc</h1><p>${D.photos.length ? `${D.photos.length} ảnh trong ${D.projects.length} dự án` : 'Chụp, ghi chú và cất ảnh theo dự án'}</p></div><button class="gb" data-a="new" aria-label="Dự án mới">${I('plus')}</button></header>`;
+    h += `<label class="search">${I('search')}<input id="q" type="search" placeholder="Tìm ghi chú, địa chỉ, ngày" value="${esc(S.q)}" autocomplete="off" enterkeyhint="search" aria-label="Tìm ảnh"><button data-a="clearq" aria-label="Xóa tìm kiếm"${S.q ? '' : ' hidden'}>${I('x')}</button></label><div id="body"></div>`;
+    m.innerHTML = h + (S.sel ? selBar() : dock()); body(); return;
   }
+  if (v === 'project') {
+    const p = proj(S.pid), l = photosOf(S.pid), na = l.filter(x => x.lat != null && !x.addr).length, c = newest(l)[0];
+    if (S.sel) h = selHead();
+    else h = `<header class="cover${c ? '' : ' none'}">${c ? big(c) : ''}<div class="ctl"><button class="gb" data-a="home" aria-label="Quay lại">${I('back')}</button><button class="gb" data-a="pmenu" aria-label="Tùy chọn dự án">${I('more')}</button></div><div class="ttl"><h1>${esc(p.name)}</h1><p>${l.length ? `${l.length} ảnh, mới nhất ${Stamp.date(c.t)}` : 'Chưa có ảnh'}</p></div></header>`;
+    if (l.length) h += (S.sel ? '' : `<div class="tools"><div class="seg"><button data-a="sort" data-v="new" class="${S.sort === 'new' ? 'on' : ''}">Theo ngày</button><button data-a="sort" data-v="near" class="${S.sort === 'near' ? 'on' : ''}">Gần tôi</button></div><button class="btn" data-a="select">Chọn</button></div>${galleryRow(l)}${na ? `<button class="row" data-a="fill">${I('pin')}<span>${na} ảnh chưa có địa chỉ<small>Bấm để điền khi có mạng</small></span></button>` : ''}`) + grid(l);
+    else h += `<div class="empty">${I('camera')}<b>Bấm nút máy ảnh để chụp</b><p>Ảnh sẽ vào thẳng dự án này.</p></div>`;
+  } else if (v === 'all' || v === 'near') {
+    h = S.sel ? selHead() : `<header class="head"><div><h1>${v === 'all' ? 'Tất cả ảnh' : 'Ảnh gần tôi'}</h1><p>${v === 'all' ? 'Mọi dự án, mới nhất ở trên' : 'Gần chỗ đang đứng nhất ở trên'}</p></div>${D.photos.length ? '<button class="btn" data-a="select">Chọn</button>' : ''}</header>`;
+    h += D.photos.length ? grid(D.photos, true) : `<div class="empty">${I('camera')}<b>Chưa có ảnh nào</b><p>Bấm nút máy ảnh để chụp tấm đầu tiên.</p></div>`;
+  } else {
+    const s = D.set, chk = (k, t, d) => `<label class="row"><span>${t}${d ? `<small>${d}</small>` : ''}</span><input type="checkbox" role="switch" data-set="${k}"${s[k] ? ' checked' : ''}></label>`;
+    const seg = (k, o) => `<div class="seg${o.length > 3 ? ' four' : ''}">${o.map(([v, t]) => `<button data-a="set" data-k="${k}" data-v="${v}" class="${s[k] == v ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+    h = `<header class="head"><div><h1>Cài đặt</h1><p>Xem trước chữ in lên ảnh</p></div></header>
+      <canvas id="demo"></canvas>
+      <h2>Vị trí khung chữ</h2>${seg('corner', [['tl', 'Trên trái'], ['tr', 'Trên phải'], ['bl', 'Dưới trái'], ['br', 'Dưới phải']])}
+      <h2>Cỡ chữ</h2>${seg('text', [['s', 'Nhỏ'], ['m', 'Vừa'], ['l', 'Lớn']])}
+      <h2>In lên ảnh</h2><div class="card">${chk('time', 'Ngày giờ')}${chk('gps', 'Tọa độ GPS')}${chk('acc', 'Sai số GPS', 'Ví dụ ±5m')}${chk('addr', 'Địa chỉ', api.native ? 'Chỉ có khi máy có mạng' : 'Cần mạng. Tọa độ được gửi tới OpenStreetMap để tra địa chỉ.')}${chk('project', 'Tên dự án')}</div>
+      <h2>Thư viện ảnh của máy</h2><div class="card">${chk('gallery', 'Lưu thêm vào thư viện ảnh', api.native ? 'Mỗi dự án một album riêng. Tắt đi thì ảnh mới chỉ nằm trong app.' : 'iPhone bắt buộc bấm xác nhận, nên chụp xong app sẽ hỏi lưu một lần.')}</div>
+      <h2>Cỡ ảnh lưu</h2>${seg('size', [[1920, 'Nhẹ'], [2880, 'Vừa'], [4032, 'Lớn nhất']])}
+      <h2>Ảnh nằm ở đâu</h2><p class="mute">${api.native ? 'Bộ nhớ trong, thư mục Documents, AnhCongViec, mỗi dự án một thư mục. Mở được bằng app File của máy hoặc khi cắm cáp vào máy tính. Gỡ app thì ảnh vẫn còn, nhưng app cài lại sẽ không tự đọc được ảnh cũ. Khi có bản mới, cài đè lên, không gỡ bản cũ.' : 'Trong kho riêng của app. Xóa app khỏi màn hình chính là mất ảnh trong app, nên hãy lưu vào thư viện Ảnh, hoặc mở dự án và chọn "Gửi cả dự án" để cất vào Tệp.'}</p>
+      <p class="mute sm">Phiên bản ${VER}${api.native ? '' : '. Dữ liệu địa chỉ © người đóng góp OpenStreetMap'}</p>`;
+  }
+  m.innerHTML = h + (S.sel ? selBar() : dock()); hydrate(m); demo();
 }
+const newest = l => [...l].sort((a, b) => b.t - a.t);
+const big = p => `<img data-t="${p.id}" data-big="1" alt="">`;
 function body() {
   const b = $('#body'), q = S.q.trim();
-  if (q) { const l = find(q); b.innerHTML = l.length ? (S.sel ? '' : `<div class="tools"><span class="mute" style="flex:1">Tìm thấy ${l.length} ảnh</span><button class="btn" data-a="select">Chọn</button></div>`) + grid(l, true) : `<div class="empty">${I('search')}<b>Không tìm thấy ảnh nào</b><p>Thử từ khác, gõ không dấu cũng được.</p></div>`; }
+  if (q) { const l = find(q); b.innerHTML = l.length ? (S.sel ? '' : `<div class="tools"><span class="mute">Tìm thấy ${l.length} ảnh</span><button class="btn" data-a="select">Chọn</button></div>`) + grid(l, true) : `<div class="empty">${I('search')}<b>Không tìm thấy ảnh nào</b><p>Thử từ khác, gõ không dấu cũng được.</p></div>`; }
+  else if (!D.projects.length) b.innerHTML = notices() + `<div class="empty">${I('folder')}<b>Tạo dự án đầu tiên</b><p>Mỗi dự án là một thư mục ảnh riêng, tách khỏi ảnh cá nhân.</p><button class="btn p" data-a="new">${I('plus')}Dự án mới</button></div>`;
   else {
     const last = p => photosOf(p.id).reduce((m, x) => Math.max(m, x.t), p.created);
-    b.innerHTML = notices() + galleryRow(D.photos) + (D.projects.length ? [...D.projects].sort((a, c) => last(c) - last(a)).map(p => {
-      const l = photosOf(p.id).sort((a, c) => c.t - a.t), on = p.id === D.active;
-      return `<article class="proj${on ? ' on' : ''}"><button style="display:block;width:100%;text-align:left" data-a="open" data-id="${p.id}">${l.length ? `<div class="strip">${[0, 1, 2, 3].map(i => `<span>${l[i] ? thumb(l[i]) : ''}</span>`).join('')}</div>` : ''}<div class="pi"><div><b>${esc(p.name)}</b><span class="mute sm num">${l.length ? `${l.length} ảnh, mới nhất ${Stamp.date(l[0].t)}` : 'Chưa có ảnh'}</span>${on ? '<br><span class="tag">Đang chụp vào đây</span>' : ''}</div></div></button></article>`;
-    }).join('') : `<div class="empty">${I('folder')}<b>Tạo dự án đầu tiên</b><p>Mỗi dự án là một thư mục ảnh riêng, tách khỏi ảnh cá nhân.</p><button class="btn p" data-a="new">${I('plus')}Dự án mới</button></div>`);
+    const cur = proj(D.active) || D.projects[0], rest = D.projects.filter(p => p !== cur).sort((a, c) => last(c) - last(a)), cl = newest(photosOf(cur.id)), rc = newest(D.photos).slice(0, 12);
+    S.list = rc.map(p => p.id);
+    b.innerHTML = notices() + galleryRow(D.photos)
+      + `<article class="proj on hero${cl.length ? '' : ' none'}"><button data-a="open" data-id="${cur.id}">${cl[0] ? big(cl[0]) : ''}<span class="tag">Đang chụp vào đây</span><span class="ttl"><b>${esc(cur.name)}</b><small>${cl.length ? `${cl.length} ảnh, mới nhất ${Stamp.date(cl[0].t)}` : 'Chưa có ảnh'}</small></span></button></article>`
+      + (D.photos.length > 1 ? `<h2>Mới chụp</h2><div class="reel">${rc.map(p => `<button class="ph" data-a="photo" data-id="${p.id}" aria-label="${esc(p.note || 'Ảnh')} ${Stamp.time(p.t)}">${thumb(p)}${p.note ? `<span class="cap"><i>${esc(p.note)}</i></span>` : ''}</button>`).join('')}</div>` : '')
+      + `<h2>Dự án khác</h2><div class="folders">${rest.map(p => { const l = newest(photosOf(p.id)); return `<article class="proj"><button data-a="open" data-id="${p.id}"><span class="pic">${l[0] ? thumb(l[0]) : I('folder')}</span><b>${esc(p.name)}</b><small>${l.length ? `${l.length} ảnh, ${Stamp.date(l[0].t)}` : 'Chưa có ảnh'}</small></button></article>`; }).join('')}<button class="add" data-a="new">${I('plus')}Dự án mới</button></div>`;
   }
   hydrate(b);
 }
@@ -223,11 +235,37 @@ async function gallery(p) {
 }
 const notInGallery = l => D.set.gallery ? l.filter(p => !p.g && !S.missing.has(p.id)) : [];
 const galleryRow = l => { const n = notInGallery(l).length; return n && !S.sel ? `<button class="row galrow" data-a="gal">${I('down')}<span>Lưu ${n > 20 ? '20/' + n : n} ảnh vào thư viện ảnh${api.native ? '' : `<small>Bấm đây, rồi chọn "Lưu${n > 1 ? ' ' + Math.min(n, 20) : ''} hình ảnh"</small>`}</span></button>` : ''; };
+// iPhone: không web app nào được tự ghi vào app Ảnh, nên mở bảng chia sẻ rồi hỏi lại cho chắc
+async function savePage() {
+  const all = notInGallery(S.view === 'project' ? photosOf(S.pid) : D.photos).sort((a, b) => a.t - b.t), l = all.slice(0, 20), n = l.length;
+  if (!n) return toast(D.set.gallery ? 'Mọi ảnh đã được lưu vào thư viện' : 'Bật "Lưu thêm vào thư viện ảnh" trong Cài đặt trước');
+  const what = n > 1 ? `Lưu ${n} hình ảnh` : 'Lưu hình ảnh', strip = `<div class="minis">${l.slice(0, 5).map(thumb).join('')}${n > 5 ? `<span>+${n - 5}</span>` : ''}</div>`;
+  const saved = async () => { l.forEach(p => { p.g = 1; }); await persist(); closeSheet(); render(); toast(all.length > n ? `Còn ${all.length - n} ảnh, bấm Lưu ảnh để lưu tiếp` : `Đã lưu ${n} ảnh`); };
+  const byHand = async () => {
+    const p = sheet(`<h3>Lưu từng ảnh</h3><p>Nhấn giữ vào ảnh khoảng 1 giây, rồi chọn "Lưu vào Ảnh".</p><div class="hand"></div><button class="btn p w" data-y>Đã lưu xong</button><button class="btn w ghost" data-x>Để sau</button>`);
+    $('[data-y]', p).onclick = saved; $('[data-x]', p).onclick = closeSheet;
+    for (const x of l) { const i = new Image(); i.alt = x.note || 'Ảnh'; i.src = await api.url('photo', F(x)); $('.hand', p).append(i); }
+  };
+  const p = sheet(`<h3>Lưu ${n} ảnh vào app Ảnh</h3>${strip}<ol class="steps"><li>Bấm nút bên dưới</li><li>Trong bảng của iPhone, chọn <b>"${what}"</b></li></ol><button class="btn p w" data-y disabled>Đang chuẩn bị...</button><button class="btn w ghost" data-h>Không thấy chữ "${what}"?</button><button class="btn w ghost" data-x>Để sau</button>`);
+  hydrate(p); $('[data-x]', p).onclick = closeSheet; $('[data-h]', p).onclick = guard(byHand);
+  const y = $('[data-y]', p), files = await api.files(l);
+  if (!navigator.canShare || !navigator.canShare({ files })) { if (iOS) return byHand(); y.textContent = 'Tải ảnh về máy'; y.disabled = false; y.onclick = guard(async () => { await api.call('share', { list: files }); await saved(); }); return; }
+  y.textContent = `Lưu ${n} ảnh`; y.disabled = false;
+  y.onclick = () => {
+    // Không chờ kết quả: có bản iOS không báo lại sau khi lưu
+    navigator.share({ files }).catch(e => { if (e.name === 'InvalidStateError') toast('iPhone đang kẹt bảng chia sẻ, hãy đóng hẳn app rồi mở lại'); else if (e.name !== 'AbortError') toast('Không mở được bảng lưu, hãy lưu từng ảnh'); });
+    setTimeout(() => {
+      const q = sheet(`<h3>Ảnh đã vào app Ảnh chưa?</h3>${strip}<p>Mở app Ảnh, xem mục Thư viện. Ảnh nằm ở cuối, theo giờ chụp.</p><button class="btn p w" data-y>Đã có rồi</button><button class="btn w" data-h>Chưa có, lưu cách khác</button>`);
+      hydrate(q); $('[data-y]', q).onclick = guard(saved); $('[data-h]', q).onclick = guard(byHand);
+    }, 700);
+  };
+}
 async function saveGallery() {
-  const l = notInGallery(S.view === 'project' ? photosOf(S.pid) : D.photos).sort((a, b) => a.t - b.t).slice(0, 20); if (!l.length) return;
-  if (api.native) { toast('Đang chép vào thư viện ảnh...'); await queue(async () => { for (const p of l) if (D.photos.includes(p)) await gallery(p); await persist(); }); }
-  else { if (!await api.call('share', { save: true, ids: l.map(p => p.id), files: l.map(p => [F(p).folder, p.file]) })) return; l.forEach(p => { p.g = 1; }); await persist(); }
-  render(); if (l.every(p => p.g)) toast(api.native ? `Đã chép ${l.length} ảnh vào thư viện` : `Đã xong ${l.length} ảnh`);
+  if (!api.native) return savePage();
+  const l = notInGallery(S.view === 'project' ? photosOf(S.pid) : D.photos).slice(0, 50); if (!l.length) return;
+  toast('Đang chép vào thư viện ảnh...');
+  await queue(async () => { for (const p of l) if (D.photos.includes(p)) await gallery(p); await persist(); });
+  render(); if (l.every(p => p.g)) toast(`Đã chép ${l.length} ảnh vào thư viện`);
 }
 async function restamp(p) { // vẽ lại chữ từ ảnh gốc
   const bmp = await createImageBitmap(await api.blob('orig', F(p))), c = canvas(bmp.width, bmp.height), x = c.getContext('2d');
@@ -267,7 +305,7 @@ on('gps', g => {
   if (g.state !== 'ok' && S.gps.state === 'ok' && g.state === 'wait' && Date.now() - S.gps.at < 20000) return;
   S.gps = { ...g, at: Date.now() - (g.age || 0) };
   if (S.cam) { gpsLine(); preview(); lookup(); } fillLate();
-  if (S.view === 'project' && S.sort === 'near' && !S.cam && !S.near && here()) { S.near = true; render(); }
+  if (isNear() && !S.cam && !S.near && here()) { S.near = true; render(); }
 });
 const locate = v => api.call('location', { on: v }).catch(() => {});
 
@@ -278,7 +316,7 @@ async function openCamera() {
   if (!await storage()) return;
   S.cam = true; S.zoom = 1; S.torch = false;
   const c = $('#camera'); c.hidden = false; bars(); api.call('camera', { on: true });
-  c.innerHTML = `<div class="ctop"><button class="ib" data-a="camclose" aria-label="Đóng máy ảnh">${I('x')}</button><button class="pill" data-a="campick">${I('folder')}<span></span>${I('down')}</button><button class="ib" data-a="torch" aria-label="Đèn" hidden>${I('torch')}</button></div>
+  c.innerHTML = `<div class="ctop"><button class="ib" data-a="camclose" aria-label="Đóng máy ảnh">${I('x')}</button><button class="pill" data-a="campick">${I('folder')}<span></span>${I('chev')}</button><button class="ib" data-a="torch" aria-label="Đèn" hidden>${I('torch')}</button></div>
   <div class="find"><video autoplay playsinline muted></video><canvas></canvas><div class="zoom"></div><div class="blink"></div><div class="msg" hidden></div></div>
   <button class="gps" data-a="gps"></button>
   <div class="nb"><button class="t" data-a="note">${I('pen')}<span></span></button><button class="plus" data-a="plus" aria-label="Tăng số trong ghi chú">+1</button></div>
@@ -308,7 +346,7 @@ async function startStream() {
 }
 function stopStream() { if (stream) { track.onended = null; stream.getTracks().forEach(t => t.stop()); } stream = track = null; const v = $('#camera video'); if (v) v.srcObject = null; }
 function zoomUI() { const z = $('#camera .zoom'), c = S.zcap; const base = c ? Math.max(1, c.min) : 1; z.innerHTML = c ? [c.min < .9 ? c.min : null, base, base * 2, base * 3, base * 5].filter(v => v && v <= c.max).map(v => `<button data-a="zoom" data-v="${v}" class="${Math.abs(v - S.zoom) < .01 ? 'on' : ''}">${String(+v.toFixed(1)).replace('.', ',')}x</button>`).join('') : ''; }
-function closeCamera() { stopStream(); S.cam = false; $('#camera').hidden = true; $('#camera').innerHTML = ''; api.call('camera', { on: false }); if (S.sort !== 'near') setTimeout(() => { if (!S.cam && S.sort !== 'near') locate(false); }, late.length ? 45000 : 0); bars(); render(); }
+function closeCamera() { stopStream(); S.cam = false; $('#camera').hidden = true; $('#camera').innerHTML = ''; api.call('camera', { on: false }); if (!isNear()) setTimeout(() => { if (!S.cam && !isNear()) locate(false); }, late.length ? 45000 : 0); bars(); render(); if (!api.native && D.set.gallery && S.shot) { S.shot = 0; chain.then(() => { if (!S.cam && notInGallery(D.photos).length) guard(savePage)(); }); } }
 function camText() { if (!S.cam) return; $('#camera .pill span').textContent = proj(D.active).name; const n = $('#camera .nb .t'); n.classList.toggle('has', !!D.note); $('span', n).textContent = D.note.replace(/\n/g, ' ') || 'Thêm ghi chú lên ảnh'; $('#camera .plus').hidden = !/\d+\D{0,3}$/.test(D.note); preview(); }
 function gpsLine() {
   const e = $('#camera .gps'); if (!e) return; const g = S.gps, ok = g.state === 'ok' && Date.now() - g.at < 20000;
@@ -345,7 +383,7 @@ const snap = guard(async () => {
 });
 function keep(src, m) {
   if (m.note) { D.notes = [m.note, ...D.notes.filter(n => n !== m.note)].slice(0, 10); }
-  return queue(async () => { await fonts(); await store(src, m); }).then(() => { if (m.lat == null || (!m.addr && D.set.addr)) { late.push(m); fillLate(); } S.missing.delete(m.id); lastThumb(true); }, e => { console.error(e); toast('Chưa lưu được ảnh: ' + (e.message || 'lỗi')); });
+  return queue(async () => { await fonts(); await store(src, m); }).then(() => { S.shot = 1; if (m.lat == null || (!m.addr && D.set.addr)) { late.push(m); fillLate(); } S.missing.delete(m.id); lastThumb(true); }, e => { console.error(e); toast('Chưa lưu được ảnh: ' + (e.message || 'lỗi')); });
 }
 async function lastThumb() { const e = $('#camera .last'); if (!e) return; const p = D.photos[D.photos.length - 1]; if (!p) return; try { const u = await api.url('thumb', F(p)); e.innerHTML = `<img alt="" src="${u}">`; } catch (x) { /* bỏ qua */ } }
 
@@ -370,7 +408,7 @@ async function showPhoto() {
   $('#viewer').innerHTML = `<div class="top"><button class="ib" data-a="vclose" aria-label="Đóng">${I('back')}</button><span class="num">${i + 1} / ${S.vlist.length}</span><button class="ib" data-a="vdel" aria-label="Xóa ảnh">${I('trash')}</button></div>
   <div class="stage"><img alt="${esc(p.note || 'Ảnh')}"></div>
   <div class="info">${p.note ? `<b>${esc(p.note)}</b>` : ''}<div class="mute num">${Stamp.time(p.t)}, ${esc((proj(p.p) || {}).name)}</div>${p.addr ? `<div>${esc(p.addr)}</div>` : ''}${p.lat != null ? `<button class="co num" data-a="vcopy">${Stamp.coord(p)}${p.acc ? ` ±${p.acc}m` : ''} ${I('copy')}</button>` : '<div class="mute">Ảnh này không có tọa độ</div>'}</div>
-  <div class="acts"><button class="act" data-a="vnote">${I('pen')}Ghi chú</button><button class="act" data-a="vmap"${p.lat == null ? ' disabled' : ''}>${I('pin')}Bản đồ</button><button class="act" data-a="vmove">${I('move')}Chuyển</button><button class="act" data-a="vshare">${I('share')}Gửi</button></div>`;
+  <div class="acts"><button class="act" data-a="vnote">${I('pen')}Ghi chú</button><button class="act" data-a="vmap"${p.lat == null ? ' disabled' : ''}>${I('pin')}Bản đồ</button><button class="act" data-a="vmove">${I('move')}Chuyển</button><button class="act" data-a="vshare">${I('share')}Gửi / Lưu</button></div>`;
   const img = $('#viewer .stage img'); gestures($('#viewer .stage'), img);
   try { const u = await api.url('photo', F(p)); if (S.vid === p.id) { img.onerror = () => { $('#viewer .stage').innerHTML = '<div class="find msg" style="display:grid;place-items:center;height:100%">File ảnh không còn trong máy</div>'; }; img.src = u; } } catch (e) { toast('File ảnh không còn trong máy'); }
 }
@@ -402,15 +440,17 @@ async function fillAddresses() {
   for (const p of l) { let a = memo.find(m => dist(m, p) < 30); if (!a) { a = { lat: p.lat, lon: p.lon, text: await address(p) }; if (a.text) memo.push(a); else if (!memo.length) break; } if (a.text) { await queue(async () => { if (!D.photos.includes(p)) return; p.addr = a.text; await restamp(p); await persist(); n++; }); } }
   toast(n ? `Đã điền địa chỉ cho ${n} ảnh` : 'Chưa tìm được địa chỉ, thử lại khi mạng tốt hơn'); refresh();
 }
-function bars() { if (!api.native) return; const dark = matchMedia('(prefers-color-scheme: dark)').matches, lay = S.cam || S.vid; api.call('bars', { color: lay ? '#0B0F0E' : dark ? '#101614' : '#F1F3EF', light: !lay && !dark }).catch(() => {}); }
+function bars() { if (!api.native) return; const dark = matchMedia('(prefers-color-scheme: dark)').matches, lay = S.cam || S.vid; api.call('bars', { color: lay ? '#070B16' : dark ? '#0A1636' : '#A9D2FF', light: !lay && !dark }).catch(() => {}); }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', bars);
 
 // ---------- thao tác ----------
+function go(v) { if (S.view === 'home') S.scroll = scrollY; const n = isNear(); S.view = v; S.sort = 'new'; if (n && v !== 'near') locate(false); render(); scrollTo(0, 0); }
 const A = {
-  home() { S.view = 'home'; if (S.sort === 'near') { S.sort = 'new'; locate(false); } render(); scrollTo(0, S.scroll || 0); },
+  home() { const same = S.view === 'home'; go('home'); if (same && S.q) A.clearq(); scrollTo(0, same ? 0 : S.scroll || 0); },
+  all() { go('all'); }, near() { go('near'); S.near = false; api.call('perm', { location: true }).then(() => locate(true)); },
   new: async () => { const id = await newProject(); if (id) { S.q = ''; S.pid = id; S.view = 'project'; render(); } },
   open(b) { S.scroll = scrollY; S.pid = b.dataset.id; S.view = 'project'; D.active = S.pid; persist(); render(); scrollTo(0, 0); },
-  settings() { S.scroll = scrollY; S.view = 'settings'; render(); scrollTo(0, 0); fonts().then(demo); },
+  settings() { go('settings'); fonts().then(demo); },
   clearq() { S.q = ''; render(); }, pmenu: projectMenu, storage,
   shoot: openCamera,
   sort(b) { S.sort = b.dataset.v; S.near = false; if (S.sort === 'near') api.call('perm', { location: true }).then(() => locate(true)); else locate(false); render(); },
@@ -420,7 +460,7 @@ const A = {
   selshare: () => sharePhotos([...S.sel]),
   async selmove() { if (await movePhotos([...S.sel])) { S.sel = null; render(); } },
   async seldel() { const n = S.sel.size; if (await ask(`Xóa ${n} ảnh?`, delText(), `Xóa ${n} ảnh`, true)) { await removePhotos([...S.sel]); S.sel = null; render(); toast(`Đã xóa ${n} ảnh`); } },
-  photo(b) { const id = b.dataset.id; if (S.sel) { S.sel.has(id) ? S.sel.delete(id) : S.sel.add(id); b.classList.toggle('sel'); $('.bar h1').textContent = S.sel.size ? 'Đã chọn ' + S.sel.size : 'Chọn ảnh'; document.querySelectorAll('.dock .act').forEach(x => { x.disabled = !S.sel.size; }); } else openViewer(id, [...S.list]); },
+  photo(b) { const id = b.dataset.id; if (S.sel) { S.sel.has(id) ? S.sel.delete(id) : S.sel.add(id); b.classList.toggle('sel'); $('.head h1').textContent = S.sel.size ? 'Đã chọn ' + S.sel.size : 'Chọn ảnh'; document.querySelectorAll('.dock.three .act').forEach(x => { x.disabled = !S.sel.size; }); } else openViewer(id, [...S.list]); },
   set(b) { const k = b.dataset.k; D.set[k] = k === 'size' ? +b.dataset.v : b.dataset.v; persist(); const y = scrollY; render(); scrollTo(0, y); },
   camclose: closeCamera, snap, torch: async b => { S.torch = !S.torch; await track.applyConstraints({ advanced: [{ torch: S.torch }] }); b.classList.toggle('on', S.torch); },
   zoom: async b => { S.zoom = +b.dataset.v; await track.applyConstraints({ advanced: [{ zoom: S.zoom }] }); zoomUI(); },
@@ -454,6 +494,7 @@ window.__back = () => {
   try {
     S.env = await api.call('init');
     if (S.env.index) { const d = JSON.parse(S.env.index); Object.assign(D, d, { set: { ...D.set, ...d.set } }); D.photos.forEach(p => delete p.filling); }
+    if (!api.native && D.mig !== 2) { D.photos.forEach(p => { p.g = 0; }); D.mig = 2; } // 1.1 đánh dấu đã lưu dù chưa chắc
     delete S.env.index; render(); fonts();
     if (S.env.captured) { locate(true); __event('captured'); }
     if (!S.env.needStorage && D.photos.length) { S.missing = new Set(await api.call('missing', { files: D.photos.map(p => [p.id, F(p).folder, p.file]) })); if (S.missing.size) render(); }
